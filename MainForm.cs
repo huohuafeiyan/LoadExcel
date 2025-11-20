@@ -20,7 +20,6 @@ namespace LoadExcel
         private readonly IExcelService _excelService;
         private readonly IDatabaseService _databaseService;
         private readonly IApiService _apiService;
-        private readonly ApiConfig _apiConfig;
         private readonly bool _enableApiIntegration;
 
         public MainForm()
@@ -35,8 +34,8 @@ namespace LoadExcel
             // 加载 AppSettings（从 appsettings.json）
             AppSettings.LoadSettings();
 
-            // 简化 API 配置：不通过 apiSettings 节点获取，直接使用 AppSettings.ServerUrl
-            _apiConfig = new ApiConfig
+            // 初始化全局 ApiConfig 并存入 AppSettings
+            AppSettings.ApiConfig = new ApiConfig
             {
                 BaseUrl = AppSettings.ServerUrl ?? string.Empty,
                 ImportEndpoint = string.Empty,
@@ -47,23 +46,37 @@ namespace LoadExcel
             // 若 ServerUrl 非空则启用 API 集成
             _enableApiIntegration = !string.IsNullOrWhiteSpace(AppSettings.ServerUrl);
 
-            if (_enableApiIntegration && !string.IsNullOrWhiteSpace(_apiConfig.BaseUrl))
+            // 初始界面状态，实际的配置在 Load 事件中完成并 awaited
+            radioApi.Enabled = false;
+            lblApiStatus.Text = _enableApiIntegration ? "正在初始化 API..." : "API服务未配置";
+
+            // 测试数据库连接
+            TestDatabaseConnection();
+        }
+
+        private async void MainForm_Load(object sender, EventArgs e)
+        {
+            lblStatus.Text = "就绪";
+            progressBar.Value = 0;
+            radioDatabase.Checked = true;
+
+            // 在加载时配置 API
+            _ = ConfigureApiAsync();
+        }
+
+        private async Task ConfigureApiAsync()
+        {
+            if (_enableApiIntegration)
             {
                 try
                 {
-                    _apiService.Configure(_apiConfig);
+                    // 使用全局 AppSettings.ApiConfig
+                    bool isConfigured = await _apiService.ConfigureAsync(AppSettings.ApiConfig);
 
-                    // 以是否获取到 Token 为 API 服务就绪的标志
-                    if (!string.IsNullOrWhiteSpace(_apiConfig.AuthToken))
-                    {
-                        radioApi.Enabled = true;
-                        lblApiStatus.Text = "API服务已就绪（已获取Token）";
-                    }
-                    else
-                    {
-                        radioApi.Enabled = false;
-                        lblApiStatus.Text = "API服务未就绪（未获取到Token）";
-                    }
+                    // 根据配置结果更新界面
+                    radioApi.Enabled = isConfigured;
+
+                    lblApiStatus.Text = isConfigured ? "API服务已就绪" : "API服务未就绪";
                 }
                 catch (Exception ex)
                 {
@@ -73,14 +86,6 @@ namespace LoadExcel
                     System.Diagnostics.Debug.WriteLine($"配置API失败: {ex.Message}");
                 }
             }
-            else
-            {
-                radioApi.Enabled = false;
-                lblApiStatus.Text = "API服务未配置";
-            }
-
-            // 测试数据库连接
-            TestDatabaseConnection();
         }
 
         //private ApiConfig LoadApiConfig()
@@ -200,7 +205,8 @@ namespace LoadExcel
                         result = await ImportGenericAsync<SqCustomer>(_excelService.ReadExcelToCustomerList, _databaseService.ImportCustomers, null);
                         break;
                     case "transport_corp":
-                        result = await ImportGenericAsync<SqTransportCorp>(_excelService.ReadExcelToTransportCorpList, _databaseService.ImportTransportCorps, null);
+                        //result = await ImportGenericAsync<SqTransportCorp>(_excelService.ReadExcelToTransportCorpList, _databaseService.ImportTransportCorps, null);
+                        result = await ImportGenericAsync<SqTransportCorp>(_excelService.ReadExcelToTransportCorpList, null, _apiService.ImportTransportCorpsAsync);
                         break;
                     case "truck":
                         result = await ImportGenericAsync<SqTruck>(_excelService.ReadExcelToTruckList, _databaseService.ImportTrucks, null);
@@ -310,13 +316,6 @@ namespace LoadExcel
             lblRecordCount.Text = "共 0 条记录";
             cmbSheets.DataSource = null;
             cmbSheets.Enabled = false;
-        }
-
-        private void MainForm_Load(object sender, EventArgs e)
-        {
-            lblStatus.Text = "就绪";
-            progressBar.Value = 0;
-            radioDatabase.Checked = true;
         }
 
         private void lnkSettings_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)

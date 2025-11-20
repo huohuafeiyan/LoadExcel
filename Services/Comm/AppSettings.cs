@@ -12,6 +12,10 @@ namespace LoadExcel.Services
         public static string ServerUrl = null;
         public static string ConnectionString = null;
         public static string tableName = null;
+
+        // 新增：全局 ApiConfig，可在应用中共享
+        public static Models.ApiConfig ApiConfig = null;
+
         public static void LoadSettings()
         {
             var builder = new ConfigurationBuilder().SetBasePath(Directory.GetCurrentDirectory())
