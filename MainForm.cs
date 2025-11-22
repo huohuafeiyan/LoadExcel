@@ -205,14 +205,13 @@ namespace LoadExcel
                         result = await ImportGenericAsync<SqCustomer>(_excelService.ReadExcelToCustomerList, _databaseService.ImportCustomers, null);
                         break;
                     case "transport_corp":
-                        //result = await ImportGenericAsync<SqTransportCorp>(_excelService.ReadExcelToTransportCorpList, _databaseService.ImportTransportCorps, null);
-                        result = await ImportGenericAsync<SqTransportCorp>(_excelService.ReadExcelToTransportCorpList, null, _apiService.ImportTransportCorpsAsync);
+                        result = await ImportGenericAsync<SqTransportCorp>(_excelService.ReadExcelToTransportCorpList, _databaseService.ImportTransportCorps, _apiService.ImportTransportCorpsAsync);
                         break;
                     case "truck":
-                        result = await ImportGenericAsync<SqTruck>(_excelService.ReadExcelToTruckList, _databaseService.ImportTrucks, null);
+                        result = await ImportGenericAsync<SqTruck>(_excelService.ReadExcelToTruckList, _databaseService.ImportTrucks, _apiService.ImportTrucksAsync);
                         break;
                     case "driver":
-                        result = await ImportGenericAsync<SqDriver>(_excelService.ReadExcelToDriverList, _databaseService.ImportDrivers, null);
+                        result = await ImportGenericAsync<SqDriver>(_excelService.ReadExcelToDriverList, _databaseService.ImportDrivers, _apiService.ImportDriversAsync);
                         break;
                     default:
                         MessageBox.Show("未知的数据类型，无法导入。", "错误",

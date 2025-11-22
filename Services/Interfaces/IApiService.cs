@@ -21,5 +21,10 @@ namespace LoadExcel.Services.Interfaces
         Task<bool> CreateTransportCorpAsync(SqTransportCorp transportCorp);
         // 新增：批量通过 API 创建运输公司
         Task<ImportResult> ImportTransportCorpsAsync(List<SqTransportCorp> transportCorps);
+
+        // 新增：通过 API 创建单个卡车
+        Task<bool> CreateTruckAsync(SqTruck truck);
+        // 新增：批量通过 API 创建卡车
+        Task<ImportResult> ImportTrucksAsync(List<SqTruck> trucks);
     }
 }

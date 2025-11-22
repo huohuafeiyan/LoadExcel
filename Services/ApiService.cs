@@ -68,10 +68,12 @@ namespace LoadExcel.Services
 
             return tokenObtained;
         }
+
         public async Task<string> GetTokenAsync()
         {
             return await GetAuthTokenAsync();
         }
+
         // 从 /portal/auth/login 获取通行令牌（data 字段为 token 字符串）
         public async Task<string> GetAuthTokenAsync()
         {
@@ -119,16 +121,128 @@ namespace LoadExcel.Services
             if (driver == null)
                 throw new ArgumentNullException(nameof(driver));
 
-            // 目标接口路径
-            var url = "/tms/driver";
+            // 如果全局 ApiConfig 中有 token，设置到请求头
+            if (!string.IsNullOrWhiteSpace(AppSettings.ApiConfig?.AuthToken))
+            {
+                _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", AppSettings.ApiConfig.AuthToken);
+            }
 
-            // 使用 camelCase 序列化
-            var json = System.Text.Json.JsonSerializer.Serialize(driver, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-            var content = new StringContent(json, Encoding.UTF8, "application/json");
+            // 构造只包含必要字段的请求体，不修改传入对象
+            var regbody = new
+            {
+                corpid = driver.CorpId,
+                driverType = driver.DriverType,
+                name = driver.Name,
+                idNumber = driver.IdNumber,
+                contact = driver.Contact,
+                quasiDrivingType = driver.QuasiDrivingType,
+                dateOfFirist = DateTime.MinValue,
+                remark = driver.Remark
+            };
+
+            var regJson = JsonConvert.SerializeObject(regbody);
+            var content = new StringContent(regJson, Encoding.UTF8, "application/json");
 
             try
             {
-                var resp = await _httpClient.PostAsync(url, content);
+                var resp = await _httpClient.PostAsync("/tms/driver", content);
+                return resp.IsSuccessStatusCode;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        // 新增：通过 API 创建单个运输公司
+        public async Task<bool> CreateTransportCorpAsync(SqTransportCorp transportCorp)
+        {
+            if (transportCorp == null)
+                throw new ArgumentNullException(nameof(transportCorp));
+
+            // 如果全局 ApiConfig 中有 token，设置到请求头
+            if (!string.IsNullOrWhiteSpace(AppSettings.ApiConfig?.AuthToken))
+            {
+                _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", AppSettings.ApiConfig.AuthToken);
+            }
+
+            // 构造只包含必要字段的请求体，不修改传入对象
+            var regbody = new
+            {
+                corpType = 1,
+                corpCertTemplateGroupId = 11,
+                truckCertTemplateGroupId = 7,
+                driverCertTemplateGroupId = 13,
+                driver2CertTemplateGroupId = 17, 
+                name = transportCorp.Name,
+                address = "null",
+                contactName = transportCorp.ContactName,
+                roleIds = new string[] { "9" }
+            };
+            var regJson = JsonConvert.SerializeObject(regbody);
+            var content = new StringContent(regJson, Encoding.UTF8, "application/json");
+
+            try
+            {
+                var resp = await _httpClient.PostAsync("/tms/transportcorp", content);
+                return resp.IsSuccessStatusCode;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        // 新增：通过 API 创建单个卡车
+        public async Task<bool> CreateTruckAsync(SqTruck truck)
+        {
+            if (truck == null)
+                throw new ArgumentNullException(nameof(truck));
+
+            // 如果全局 ApiConfig 中有 token，设置到请求头
+            if (!string.IsNullOrWhiteSpace(AppSettings.ApiConfig?.AuthToken))
+            {
+                _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", AppSettings.ApiConfig.AuthToken);
+            }
+
+            // 将 TankInspectionDeadline 转为 UTC（DeadlineUTC）
+            DateTime? deadlineUtc = null;
+            if (truck.TankInspectionDeadline != default(DateTime) && truck.TankInspectionDeadline != DateTime.MinValue)
+            {
+                // 如果 Kind 未指定，按本地时间处理再转换为 UTC
+                var dt = truck.TankInspectionDeadline;
+                if (dt.Kind == DateTimeKind.Unspecified)
+                {
+                    dt = DateTime.SpecifyKind(dt, DateTimeKind.Local);
+                }
+                deadlineUtc = dt.ToUniversalTime();
+            }
+
+            // 构造只包含必要字段的请求体，不修改传入对象
+            var regbody = new
+            {
+                allowableLoad = truck.AllowableLoad,
+                tonnage = truck.Tonnage,
+                axleNo = truck.AxleNo,
+                transportCorpId = truck.TransportCorpId,
+                truckType = truck.TruckType,
+                plateNumber = truck.PlateNumber,
+                hangPlateNumber = truck.HangPlateNumber,
+                maxTareWeight = truck.MaxTareWeight,
+                tankInspectionDeadline = deadlineUtc,
+                tankMaterial = truck.TankMaterial,
+                tankFillingMedium = JsonConvert.DeserializeObject<string[]>(truck.TankFillingMedium),
+                tankAllowedCargo = JsonConvert.DeserializeObject<string[]>(truck.TankAllowedCargo),
+                remark = truck.Remark,
+                maxGrossWeight = truck.MaxGrossWeight,
+                auditStatus = truck.AuditStatus
+            };
+            var regJson = JsonConvert.SerializeObject(regbody);
+            var content = new StringContent(regJson, Encoding.UTF8, "application/json");
+
+            try
+            {
+                var resp = await _httpClient.PostAsync("/tms/truck", content);
                 return resp.IsSuccessStatusCode;
             }
             catch
@@ -164,63 +278,39 @@ namespace LoadExcel.Services
 
             result.SuccessCount = success;
             result.FailedCount = failed;
-            result.IsSuccess = failed == 0;
+            result.IsSuccess = true;
             return result;
         }
 
-        public async Task<bool> TestConnectionAsync()
+        // 新增：批量通过 API 创建卡车
+        public async Task<ImportResult> ImportTrucksAsync(List<SqTruck> trucks)
         {
-            if (_config == null)
-                return false;
-
-            try
+            var result = new ImportResult();
+            if (trucks == null || trucks.Count == 0)
             {
-                var response = await _httpClient.GetAsync(_config.BaseUrl);
-                return response.IsSuccessStatusCode;
-            }
-            catch
-            {
-                return false;
-            }
-        }
-
-        // 新增：通过 API 创建单个运输公司
-        public async Task<bool> CreateTransportCorpAsync(SqTransportCorp transportCorp)
-        {
-            if (transportCorp == null)
-                throw new ArgumentNullException(nameof(transportCorp));
-
-            // 如果全局 ApiConfig 中有 token，设置到请求头
-            if (!string.IsNullOrWhiteSpace(AppSettings.ApiConfig?.AuthToken))
-            {
-                _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", AppSettings.ApiConfig.AuthToken);
+                result.IsSuccess = false;
+                result.ErrorMessage = "没有要导入的卡车数据";
+                return result;
             }
 
-            // 构造只包含必要字段的请求体，不修改传入对象
-            var regbody = new
+            int success = 0, failed = 0;
+            foreach (var t in trucks)
             {
-                corpType = transportCorp.CorpType = 1,
-                corpCertTemplateGroupId = transportCorp.CorpCertTemplateGroupid = 11,
-                truckCertTemplateGroupId = transportCorp.TruckCertTemplateGroupid = 7,
-                driverCertTemplateGroupId = transportCorp.DriverCertTemplateGroupid = 13,
-                driver2CertTemplateGroupId = transportCorp.Driver2CertTemplateGroupid = 17,
-                name = transportCorp.Name,
-                address = "null",
-                contactName = transportCorp.ContactName,
-                roleIds = new string[] { "9" }
-            };
-            var regJson = JsonConvert.SerializeObject(regbody);
-            var content = new StringContent(regJson, Encoding.UTF8, "application/json");
+                try
+                {
+                    var ok = await CreateTruckAsync(t);
+                    if (ok) success++; else failed++;
+                }
+                catch
+                {
+                    failed++;
+                }
+            }
 
-            try
-            {
-                var resp = await _httpClient.PostAsync("/tms/transportcorp", content);
-                return resp.IsSuccessStatusCode;
-            }
-            catch
-            {
-                return false;
-            }
+            result.SuccessCount = success;
+            result.FailedCount = failed;
+            result.IsSuccess = true;
+            return result;
         }
 
         // 新增：批量通过 API 创建运输公司
@@ -250,8 +340,24 @@ namespace LoadExcel.Services
 
             result.SuccessCount = success;
             result.FailedCount = failed;
-            result.IsSuccess = failed == 0;
+            result.IsSuccess = true;
             return result;
+        }
+
+        public async Task<bool> TestConnectionAsync()
+        {
+            if (_config == null)
+                return false;
+
+            try
+            {
+                var response = await _httpClient.GetAsync(_config.BaseUrl);
+                return response.IsSuccessStatusCode;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         public void Dispose()

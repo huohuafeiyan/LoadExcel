@@ -43,9 +43,37 @@ namespace LoadExcel.Services
                 return sb.ToString();
             }
         }
-
+        public string GetCorpIdByName(string corpName)
+        {
+            var str = $"SELECT id FROM transport_corp WHERE name = @name";
+            try
+            {
+                using (var conn = new SqlConnection(AppSettings.ConnectionString))
+                {
+                    conn.Open();
+                    using (var cmd = new SqlCommand(str, conn))
+                    {
+                        cmd.Parameters.AddWithValue("@name", corpName);
+                        var result = cmd.ExecuteScalar();
+                        if (result != null)
+                        {
+                            return result.ToString();
+                        }
+                        else
+                        {
+                            return string.Empty;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                return string.Empty;// 忽略数据库错误，返回空字符串
+            }
+        }
         // 方法1：从原始字符串中解析出 MaterialName 列表
         // 支持分隔符：逗号、中文逗号、斜杠、顿号、分号等
+
         public static List<string> ParseMaterialNamesFromString(string input)
         {
             var result = new List<string>();
@@ -340,7 +368,7 @@ namespace LoadExcel.Services
                             continue;
                         }
                         string corpName = (worksheet.Cells[row, 2].Value?.ToString() ?? "").Trim();
-                        string corpid = ConvertToMD5(corpName);
+                        string corpid = GetCorpIdByName(corpName);
                         //var rawTankFilling = (worksheet.Cells[row, 8].Value?.ToString() ?? "").Trim();
 
                         //// 解析 material names
@@ -373,10 +401,10 @@ namespace LoadExcel.Services
                             AnInsIsLong = 0,
                             MaxGrossWeight = Convert.ToSingle(worksheet.Cells[row, 14].Value ?? 0f),
                             MaxTareWeight = Convert.ToSingle(worksheet.Cells[row, 12].Value ?? 0f),
-                            TruckType = 0,
+                            TruckType = (worksheet.Cells[row, 5].Value?.ToString()== "Y")?1:0,
                             AllowableLoad = Convert.ToSingle(worksheet.Cells[row, 11].Value ?? 0f),
                             MinTareWeight = Convert.ToSingle(worksheet.Cells[row, 13].Value ?? 0f),
-                            AuditStatus = 3,
+                            AuditStatus = 0,
                             AuditorId = "admin",
                             AuditUserName = "admin",
                             AuditDesc = null,
@@ -432,7 +460,7 @@ namespace LoadExcel.Services
                             continue;
                         }
                         string corpName = (worksheet.Cells[row, 2].Value?.ToString() ?? "").Trim();
-                        string corpid = ConvertToMD5(corpName);
+                        string corpid = GetCorpIdByName(corpName);
                         var sqdriver = new SqDriver
                         {
                             Name = (worksheet.Cells[row, 8].Value?.ToString() ?? "").Trim(),
@@ -447,10 +475,10 @@ namespace LoadExcel.Services
                             UpdataTime = DateTime.Now,
                             UpdateBy = "admin",
                             IsDeleted = 0,
-                            QuasiDrivingType = (worksheet.Cells[row, 12].Value?.ToString() ?? "").Trim(),
+                            QuasiDrivingType = (worksheet.Cells[row, 12].Value?.ToString() ?? "").Trim().Substring(0, Math.Min(2, (worksheet.Cells[row, 12].Value?.ToString() ?? "").Trim().Length)),
                             DateOfFirst = DateTime.MinValue,
                             ValidTime = DateTime.TryParse((worksheet.Cells[row, 13].Value?.ToString() ?? "").Trim(), out DateTime vt) ? vt : DateTime.MinValue,
-                            DriverType = 1,
+                            DriverType = 2,
                             CorpType = 1,
                             AuditStatus = 3,
                             AuditId = "admin",
